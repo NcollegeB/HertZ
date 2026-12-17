@@ -47,7 +47,26 @@ public:
 
 private:
 
-    juce::Synthesiser synth;
+    struct LiveSynth final : juce::Synthesiser
+    {
+        void resetPitchWheels() noexcept
+        {
+            for (auto& value : lastPitchWheelValues)
+                value = 8192;
+        }
+
+        void handleController(int channel, int number, int value) override
+        {
+            if (number == 121 && channel >= 1 && channel <= 16)
+            {
+                lastPitchWheelValues[channel - 1] = 8192;
+                handlePitchWheel(channel, 8192);
+            }
+            juce::Synthesiser::handleController(channel, number, value);
+        }
+    };
+
+    LiveSynth synth;
     juce::AudioProcessorValueTreeState parameters;
     std::atomic<float>* volumeDb = nullptr;
     std::atomic<float>* tempoBpm = nullptr;
@@ -81,7 +100,7 @@ private:
 
 
 
-    void createArp(const juce::MidiBuffer& input, int numSamples); 
+    void createArp(const juce::MidiBuffer& input, int numSamples, int playback);
 
 
 

@@ -6,7 +6,7 @@ HertzAudioProcessorEditor::HertzAudioProcessorEditor(HertzAudioProcessor& proces
       keyboardComp(processorToUse.getKeyboardState()),
       timingButtons(processorToUse.getParameterState(), "timing", 4),
       chordButtons(processorToUse.getParameterState(), "chord", 3),
-      playbackButtons(processorToUse.getParameterState(), "playback", 1)
+      playbackButtons(processorToUse.getParameterState(), "playback", 2)
 {
     setLookAndFeel(&colourStyle);
     setOpaque(true);

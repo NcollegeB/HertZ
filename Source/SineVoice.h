@@ -10,7 +10,7 @@ public:
     bool appliesToChannel(int) override { return true; }
 };
 
-class SineVoice final : public juce::SynthesiserVoice
+class SineVoice : public juce::SynthesiserVoice
 {
 public:
     bool canPlaySound(juce::SynthesiserSound *sound) override
@@ -75,6 +75,10 @@ public:
             }
         }
     }
+
+protected:
+    double getPhaseStep() const noexcept { return phaseStep; }
+    void setPhaseStep(double step) noexcept { phaseStep = step; }
 
 private:
     juce::ADSR envelope;

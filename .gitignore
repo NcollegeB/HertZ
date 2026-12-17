@@ -3,3 +3,8 @@
 /.idea/
 *.user
 /CMakeUserPresets.json
+/hertz
+/starter
+/demo.wav
+/run-*/
+/charts/

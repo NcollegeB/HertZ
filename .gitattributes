@@ -1,1 +1,10 @@
 *.command text eol=lf
+Makefile text eol=lf
+juce.mk text eol=lf
+/Render/* text eol=lf
+/bench.py text eol=lf
+/check.py text eol=lf
+/plot.py text eol=lf
+/demo.score text eol=lf
+/results/summary.csv text eol=lf
+/Demo.cmd text eol=crlf

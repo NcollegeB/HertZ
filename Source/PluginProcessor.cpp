@@ -1,6 +1,30 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
+namespace
+{
+class LiveSineVoice final : public SineVoice
+{
+public:
+    void startNote(int note, float velocity, juce::SynthesiserSound* sound, int wheel) override
+    {
+        SineVoice::startNote(note, velocity, sound, wheel);
+        baseStep = getPhaseStep();
+        pitchWheelMoved(wheel);
+    }
+
+    void pitchWheelMoved(int wheel) override
+    {
+        const int offset = wheel - 8192;
+        const double semitones = offset / (offset < 0 ? 8192.0 : 8191.0);
+        setPhaseStep(offset == 0 ? baseStep : baseStep * std::exp2(semitones / 12.0));
+    }
+
+private:
+    double baseStep = 0.0;
+};
+}
+
 HertzAudioProcessor::HertzAudioProcessor()
     : AudioProcessor(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo(), true)),
       parameters(*this, nullptr, "BareToneState",
@@ -16,7 +40,7 @@ HertzAudioProcessor::HertzAudioProcessor()
                       juce::StringArray{"Major", "Minor", "Maj7", "Min7", "Dominant 7"}, 0),
                   std::make_unique<juce::AudioParameterChoice>(
                       juce::ParameterID{"playback", 1}, "Playback",
-                      juce::StringArray{"Ascending", "Descending", "Chord press"}, 0),
+                      juce::StringArray{"Ascending", "Descending", "Chord press", "Notes"}, 0),
                   std::make_unique<juce::AudioParameterFloat>(
                       juce::ParameterID{"bpm", 1}, "Tempo",
                       juce::NormalisableRange<float>{30.0f, 300.0f, 0.1f}, 120.0f,
@@ -34,7 +58,7 @@ HertzAudioProcessor::HertzAudioProcessor()
 
     for(int i = 0; i < numOfVoices; i++)
     {
-        synth.addVoice(new SineVoice());
+        synth.addVoice(new LiveSineVoice());
     }
 
     synth.setNoteStealingEnabled(true);
@@ -67,6 +91,7 @@ void HertzAudioProcessor::reset()
     keyboardState.reset();
 
     synth.allNotesOff(0, false);
+    synth.resetPitchWheels();
 
     gain.setCurrentAndTargetValue(juce::Decibels::decibelsToGain(volumeDb->load()));
 
@@ -87,13 +112,28 @@ void HertzAudioProcessor::processBlock(juce::AudioBuffer<float>& audio, juce::Mi
     if(audio.getNumSamples() > 0)
     {
         keyboardState.processNextMidiBuffer(midi, 0, audio.getNumSamples(), true);
+        constexpr int notesMode = 3;
+        const int playback = static_cast<int>(playbackChoice->load());
+        if ((playback == notesMode) != (lastPlayback == notesMode))
+        {
+            synth.allNotesOff(0, true);
+            arpRoot = -1;
+            activeNoteCount = 0;
+            arpStep = 0;
+            samplesUntilStep = 0.0;
+        }
+
+        if (playback == notesMode)
+        {
+            lastPlayback = playback;
+            synth.renderNextBlock(audio, midi, 0, audio.getNumSamples());
+        }
+        else
+        {
+            createArp(midi, audio.getNumSamples(), playback);
+            synth.renderNextBlock(audio, arpBuffer, 0, audio.getNumSamples());
+        }
     }
-
-
-    createArp(midi, audio.getNumSamples());
-
-    // Play the generated chord sequence instead of the original held note.
-    synth.renderNextBlock(audio, arpBuffer, 0, audio.getNumSamples());
 
     midi.clear();
 
@@ -130,7 +170,7 @@ juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter()
 }
 
 
-void HertzAudioProcessor::createArp(const juce::MidiBuffer& input, int numSamples)
+void HertzAudioProcessor::createArp(const juce::MidiBuffer& input, int numSamples, int playback)
 {
     arpBuffer.clear();
 
@@ -144,7 +184,6 @@ void HertzAudioProcessor::createArp(const juce::MidiBuffer& input, int numSample
     constexpr double denominators[] {1, 2, 4, 8, 16, 32, 64};
     const int timing = juce::jlimit(0, 6, static_cast<int>(timingChoice->load()));
     const int chord = juce::jlimit(0, 4, static_cast<int>(chordChoice->load()));
-    const int playback = juce::jlimit(0, 2, static_cast<int>(playbackChoice->load()));
     const int toneCount = chord < 2 ? 3 : 4;
     const double bpm = juce::jlimit(30.0, 300.0, static_cast<double>(tempoBpm->load()));
     const double nextStepLength = synth.getSampleRate() * (60.0 / bpm) * 4.0 / denominators[timing];
